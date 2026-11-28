@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { SlackAuth } from "./auth.js";
 import { ServiceContext } from "./types.js";
 import { createIdentityLookup } from "./utils/identity.js";

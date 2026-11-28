@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { WebClient } from "@slack/web-api";
 import { z } from "zod";
 import { ServiceContext } from "../../types.js";
@@ -8,9 +8,7 @@ import { memoizeWithTtl } from "../../utils/ttlCache.js";
 
 const MEMBER_CACHE_TTL_MS = 10 * 60 * 1000;
 
-type Member = NonNullable<
-  Awaited<ReturnType<WebClient["users"]["list"]>>["members"]
->[number];
+type Member = NonNullable<Awaited<ReturnType<WebClient["users"]["list"]>>["members"]>[number];
 
 async function fetchAllMembers(client: WebClient): Promise<Member[]> {
   const members: Member[] = [];
@@ -23,21 +21,17 @@ async function fetchAllMembers(client: WebClient): Promise<Member[]> {
   return members;
 }
 
-export function registerUsersTools(
-  server: McpServer,
-  ctx: ServiceContext
-): void {
+export function registerUsersTools(server: McpServer, ctx: ServiceContext): void {
   const api = () => ctx.client;
-  const getAllMembers = memoizeWithTtl(
-    () => fetchAllMembers(api()),
-    MEMBER_CACHE_TTL_MS
-  );
+  const getAllMembers = memoizeWithTtl(() => fetchAllMembers(api()), MEMBER_CACHE_TTL_MS);
 
-  server.tool(
+  server.registerTool(
     "slack_users_search",
-    "Search for users by name, email, or display name",
     {
-      query: z.string().describe("Search query (name, email, or display name)"),
+      description: "Search for users by name, email, or display name",
+      inputSchema: z.object({
+        query: z.string().describe("Search query (name, email, or display name)"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ query }) => {
       const members = await getAllMembers();

@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ServiceContext } from "../../types.js";
 import { textResult } from "../../utils/formatting.js";
@@ -6,10 +6,7 @@ import { withErrorHandling } from "../../utils/errors.js";
 import { validateChannelId, validateTs, clampLimit } from "../../utils/validate.js";
 import { pruneMessages } from "../../utils/pruning.js";
 import { mapWithConcurrencySettled } from "../../utils/concurrency.js";
-import {
-  BLOCKS_DESCRIPTION,
-  resolveMessageContent,
-} from "../../utils/messageContent.js";
+import { BLOCKS_DESCRIPTION, resolveMessageContent } from "../../utils/messageContent.js";
 
 // add/edit_message also take `mrkdwn` — note the mutual exclusion.
 const BLOCKS_WITH_MRKDWN_DESCRIPTION = `${BLOCKS_DESCRIPTION} Mutually exclusive with mrkdwn.`;
@@ -23,35 +20,21 @@ const MRKDWN_DESCRIPTION =
 const INCLUDE_RAW_DESCRIPTION =
   "Return full, unpruned message objects instead of the compact default (ts, user, text, thread_ts, reply_count, reactions, subtype, file names). Use this if you need attachments, blocks, or other fields the compact form drops.";
 
-export function registerConversationsTools(
-  server: McpServer,
-  ctx: ServiceContext
-): void {
+export function registerConversationsTools(server: McpServer, ctx: ServiceContext): void {
   const api = () => ctx.client;
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_history",
-    "Get recent messages from a channel or DM",
     {
-      channel_id: z.string().describe("Channel or DM ID"),
-      limit: z
-        .number()
-        .optional()
-        .default(20)
-        .describe("Number of messages to return (max 200)"),
-      cursor: z
-        .string()
-        .optional()
-        .describe("Pagination cursor for next page"),
-      oldest: z
-        .string()
-        .optional()
-        .describe("Only messages after this Unix timestamp"),
-      latest: z
-        .string()
-        .optional()
-        .describe("Only messages before this Unix timestamp"),
-      include_raw: z.boolean().optional().default(false).describe(INCLUDE_RAW_DESCRIPTION),
+      description: "Get recent messages from a channel or DM",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel or DM ID"),
+        limit: z.number().optional().default(20).describe("Number of messages to return (max 200)"),
+        cursor: z.string().optional().describe("Pagination cursor for next page"),
+        oldest: z.string().optional().describe("Only messages after this Unix timestamp"),
+        latest: z.string().optional().describe("Only messages before this Unix timestamp"),
+        include_raw: z.boolean().optional().default(false).describe(INCLUDE_RAW_DESCRIPTION),
+      }),
     },
     withErrorHandling(
       ctx.slug,
@@ -75,62 +58,58 @@ export function registerConversationsTools(
     )
   );
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_replies",
-    "Get replies in a message thread",
     {
-      channel_id: z.string().describe("Channel ID containing the thread"),
-      thread_ts: z.string().describe("Timestamp of the parent message"),
-      limit: z
-        .number()
-        .optional()
-        .default(50)
-        .describe("Max replies to return (max 200)"),
-      cursor: z.string().optional().describe("Pagination cursor"),
-      include_raw: z.boolean().optional().default(false).describe(INCLUDE_RAW_DESCRIPTION),
+      description: "Get replies in a message thread",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID containing the thread"),
+        thread_ts: z.string().describe("Timestamp of the parent message"),
+        limit: z.number().optional().default(50).describe("Max replies to return (max 200)"),
+        cursor: z.string().optional().describe("Pagination cursor"),
+        include_raw: z.boolean().optional().default(false).describe(INCLUDE_RAW_DESCRIPTION),
+      }),
     },
-    withErrorHandling(
-      ctx.slug,
-      async ({ channel_id, thread_ts, limit, cursor, include_raw }) => {
-        validateChannelId(channel_id);
-        validateTs(thread_ts, "thread_ts");
-        const clampedLimit = clampLimit(limit, { max: 200, field: "limit" });
-        const res = await api().conversations.replies({
-          channel: channel_id,
-          ts: thread_ts,
-          limit: clampedLimit,
-          cursor,
-        });
-        const messages = res.messages ?? [];
-        return textResult({
-          messages: include_raw ? messages : pruneMessages(messages),
-          has_more: res.has_more,
-          next_cursor: res.response_metadata?.next_cursor,
-        });
-      }
-    )
+    withErrorHandling(ctx.slug, async ({ channel_id, thread_ts, limit, cursor, include_raw }) => {
+      validateChannelId(channel_id);
+      validateTs(thread_ts, "thread_ts");
+      const clampedLimit = clampLimit(limit, { max: 200, field: "limit" });
+      const res = await api().conversations.replies({
+        channel: channel_id,
+        ts: thread_ts,
+        limit: clampedLimit,
+        cursor,
+      });
+      const messages = res.messages ?? [];
+      return textResult({
+        messages: include_raw ? messages : pruneMessages(messages),
+        has_more: res.has_more,
+        next_cursor: res.response_metadata?.next_cursor,
+      });
+    })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_add_message",
-    "Post a message to a channel or thread",
     {
-      channel_id: z.string().describe("Channel ID to post to"),
-      text: z.string().describe("Message text (supports Slack mrkdwn)"),
-      thread_ts: z
-        .string()
-        .optional()
-        .describe("Thread timestamp to reply to"),
-      blocks: z.string().optional().describe(BLOCKS_WITH_MRKDWN_DESCRIPTION),
-      mrkdwn: z.boolean().optional().default(false).describe(MRKDWN_DESCRIPTION),
-      unfurl_links: z
-        .boolean()
-        .optional()
-        .describe("Enable unfurling of primarily text-based link previews. Slack default: enabled."),
-      unfurl_media: z
-        .boolean()
-        .optional()
-        .describe("Pass false to disable unfurling of media (image/video) link previews."),
+      description: "Post a message to a channel or thread",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID to post to"),
+        text: z.string().describe("Message text (supports Slack mrkdwn)"),
+        thread_ts: z.string().optional().describe("Thread timestamp to reply to"),
+        blocks: z.string().optional().describe(BLOCKS_WITH_MRKDWN_DESCRIPTION),
+        mrkdwn: z.boolean().optional().default(false).describe(MRKDWN_DESCRIPTION),
+        unfurl_links: z
+          .boolean()
+          .optional()
+          .describe(
+            "Enable unfurling of primarily text-based link previews. Slack default: enabled."
+          ),
+        unfurl_media: z
+          .boolean()
+          .optional()
+          .describe("Pass false to disable unfurling of media (image/video) link previews."),
+      }),
     },
     withErrorHandling(
       ctx.slug,
@@ -156,15 +135,17 @@ export function registerConversationsTools(
     )
   );
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_edit_message",
-    "Edit a previously sent message",
     {
-      channel_id: z.string().describe("Channel ID containing the message"),
-      ts: z.string().describe("Timestamp of the message to edit"),
-      text: z.string().describe("New message text (supports Slack mrkdwn)"),
-      blocks: z.string().optional().describe(BLOCKS_WITH_MRKDWN_DESCRIPTION),
-      mrkdwn: z.boolean().optional().default(false).describe(MRKDWN_DESCRIPTION),
+      description: "Edit a previously sent message",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID containing the message"),
+        ts: z.string().describe("Timestamp of the message to edit"),
+        text: z.string().describe("New message text (supports Slack mrkdwn)"),
+        blocks: z.string().optional().describe(BLOCKS_WITH_MRKDWN_DESCRIPTION),
+        mrkdwn: z.boolean().optional().default(false).describe(MRKDWN_DESCRIPTION),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ channel_id, ts, text, blocks, mrkdwn }) => {
       validateChannelId(channel_id);
@@ -185,32 +166,22 @@ export function registerConversationsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_search_messages",
-    "Search messages across the workspace",
     {
-      query: z.string().describe("Search query (supports Slack search syntax)"),
-      count: z
-        .number()
-        .optional()
-        .default(20)
-        .describe("Number of results per page (max 100)"),
-      sort: z
-        .enum(["score", "timestamp"])
-        .optional()
-        .default("score")
-        .describe("Sort order"),
-      sort_dir: z
-        .enum(["asc", "desc"])
-        .optional()
-        .default("desc")
-        .describe("Sort direction"),
-      page: z
-        .number()
-        .optional()
-        .describe(
-          "Page number of results to return (1-indexed, default 1). search.messages paginates by page rather than cursor — use the returned 'paging' metadata to know how many pages exist."
-        ),
+      description: "Search messages across the workspace",
+      inputSchema: z.object({
+        query: z.string().describe("Search query (supports Slack search syntax)"),
+        count: z.number().optional().default(20).describe("Number of results per page (max 100)"),
+        sort: z.enum(["score", "timestamp"]).optional().default("score").describe("Sort order"),
+        sort_dir: z.enum(["asc", "desc"]).optional().default("desc").describe("Sort direction"),
+        page: z
+          .number()
+          .optional()
+          .describe(
+            "Page number of results to return (1-indexed, default 1). search.messages paginates by page rather than cursor — use the returned 'paging' metadata to know how many pages exist."
+          ),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ query, count, sort, sort_dir, page }) => {
       // search.messages documents count as 1-100.
@@ -230,22 +201,25 @@ export function registerConversationsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_unreads",
-    "Get channels and DMs with unread messages. Channels whose info lookup fails (e.g. rate-limited) " +
-      "are skipped rather than failing the whole call — the response then includes skipped_channels " +
-      "and first_error.",
     {
-      types: z
-        .string()
-        .optional()
-        .default("public_channel,private_channel,mpim,im")
-        .describe("Comma-separated channel types to include"),
-      limit: z
-        .number()
-        .optional()
-        .default(100)
-        .describe("Max channels to scan across all pages (max 1000)"),
+      description:
+        "Get channels and DMs with unread messages. Channels whose info lookup fails (e.g. rate-limited) " +
+        "are skipped rather than failing the whole call — the response then includes skipped_channels " +
+        "and first_error.",
+      inputSchema: z.object({
+        types: z
+          .string()
+          .optional()
+          .default("public_channel,private_channel,mpim,im")
+          .describe("Comma-separated channel types to include"),
+        limit: z
+          .number()
+          .optional()
+          .default(100)
+          .describe("Max channels to scan across all pages (max 1000)"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ types, limit }) => {
       const clampedLimit = clampLimit(limit, { max: 1000, field: "limit" });
@@ -277,9 +251,7 @@ export function registerConversationsTools(
         if (page.length === 0) break;
       } while (cursor && channels.length < clampedLimit);
 
-      const channelsWithIds = channels.filter(
-        (ch): ch is typeof ch & { id: string } => !!ch.id
-      );
+      const channelsWithIds = channels.filter((ch): ch is typeof ch & { id: string } => !!ch.id);
 
       // Settled fan-out: one channel's conversations.info failing (e.g. a
       // 429 that exhausts its retry budget) skips just that channel rather
@@ -290,9 +262,8 @@ export function registerConversationsTools(
         async (ch) => {
           const info = await api().conversations.info({ channel: ch.id });
           const unreadCount =
-            (info.channel as Record<string, unknown> | undefined)?.unread_count as
-              | number
-              | undefined ?? 0;
+            ((info.channel as Record<string, unknown> | undefined)?.unread_count as
+              number | undefined) ?? 0;
           return {
             id: ch.id,
             name: ch.name || ch.id,
@@ -312,26 +283,29 @@ export function registerConversationsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_my_mentions",
-    "Find recent messages that mention the authenticated user (works across channel top-level posts and thread replies, regardless of read state). Use this to catch @mentions that slack_conversations_unreads misses — that tool only returns channels with top-level unreads, so it skips thread mentions and mentions in already-read channels.",
     {
-      hours: z
-        .number()
-        .optional()
-        .default(24)
-        .describe("Look back this many hours (used to compute the search 'after:' date filter)"),
-      count: z
-        .number()
-        .optional()
-        .default(20)
-        .describe("Max results to return per page (max 100)"),
-      page: z
-        .number()
-        .optional()
-        .describe(
-          "Page number of results to return (1-indexed, default 1). search.messages paginates by page rather than cursor — use the returned 'paging' metadata to know how many pages exist."
-        ),
+      description:
+        "Find recent messages that mention the authenticated user (works across channel top-level posts and thread replies, regardless of read state). Use this to catch @mentions that slack_conversations_unreads misses — that tool only returns channels with top-level unreads, so it skips thread mentions and mentions in already-read channels.",
+      inputSchema: z.object({
+        hours: z
+          .number()
+          .optional()
+          .default(24)
+          .describe("Look back this many hours (used to compute the search 'after:' date filter)"),
+        count: z
+          .number()
+          .optional()
+          .default(20)
+          .describe("Max results to return per page (max 100)"),
+        page: z
+          .number()
+          .optional()
+          .describe(
+            "Page number of results to return (1-indexed, default 1). search.messages paginates by page rather than cursor — use the returned 'paging' metadata to know how many pages exist."
+          ),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ hours, count, page }) => {
       // search.messages documents count as 1-100.
@@ -361,15 +335,14 @@ export function registerConversationsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_open",
-    "Open or resume a direct message or multi-party DM. Returns the channel ID for messaging.",
     {
-      users: z
-        .string()
-        .describe(
-          "Comma-separated list of user IDs (1 for DM, 2+ for group DM)"
-        ),
+      description:
+        "Open or resume a direct message or multi-party DM. Returns the channel ID for messaging.",
+      inputSchema: z.object({
+        users: z.string().describe("Comma-separated list of user IDs (1 for DM, 2+ for group DM)"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ users }) => {
       const res = await api().conversations.open({
@@ -384,12 +357,14 @@ export function registerConversationsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_conversations_mark",
-    "Mark a channel or DM as read up to a given timestamp",
     {
-      channel_id: z.string().describe("Channel ID to mark"),
-      ts: z.string().describe("Timestamp to mark as read up to"),
+      description: "Mark a channel or DM as read up to a given timestamp",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID to mark"),
+        ts: z.string().describe("Timestamp to mark as read up to"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ channel_id, ts }) => {
       validateChannelId(channel_id);

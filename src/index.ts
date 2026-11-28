@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { program } from "commander";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadAuth } from "./auth.js";
 import { createServer } from "./server.js";
 
@@ -20,6 +20,5 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
 const auth = loadAuth(opts.slug);
-const server = createServer(auth);
-const transport = new StdioServerTransport();
-await server.connect(transport);
+// serveStdio picks the protocol era (2026-07-28 or 2025-*) from the client's opening message.
+serveStdio(() => createServer(auth));

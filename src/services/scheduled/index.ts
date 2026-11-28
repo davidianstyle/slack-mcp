@@ -1,46 +1,45 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ServiceContext } from "../../types.js";
 import { textResult } from "../../utils/formatting.js";
 import { withErrorHandling } from "../../utils/errors.js";
 import { validateChannelId, validateTs, clampLimit } from "../../utils/validate.js";
 import { parsePostAt } from "../../utils/postAt.js";
-import {
-  BLOCKS_DESCRIPTION,
-  resolveMessageContent,
-} from "../../utils/messageContent.js";
+import { BLOCKS_DESCRIPTION, resolveMessageContent } from "../../utils/messageContent.js";
 
-export function registerScheduledTools(
-  server: McpServer,
-  ctx: ServiceContext
-): void {
+export function registerScheduledTools(server: McpServer, ctx: ServiceContext): void {
   const api = () => ctx.client;
 
-  server.tool(
+  server.registerTool(
     "slack_schedule_message",
-    "Schedule a message to be sent to a channel or thread later. post_at accepts either an " +
-      "ISO 8601 date/time (e.g. '2026-07-10T15:00:00Z') or Unix epoch seconds, and is converted " +
-      "to epoch seconds for Slack. Must be strictly in the future and within Slack's ~120-day " +
-      "scheduling window.",
     {
-      channel_id: z.string().describe("Channel ID to schedule the message in"),
-      text: z.string().describe("Message text (supports Slack mrkdwn)"),
-      post_at: z
-        .union([z.string(), z.number()])
-        .describe(
-          "When to send the message: an ISO 8601 date/time string or Unix epoch seconds. " +
-            "Must be in the future and no more than ~120 days out."
-        ),
-      thread_ts: z.string().optional().describe("Thread timestamp to schedule a reply to"),
-      blocks: z.string().optional().describe(BLOCKS_DESCRIPTION),
-      unfurl_links: z
-        .boolean()
-        .optional()
-        .describe("Enable unfurling of primarily text-based link previews. Slack default: enabled."),
-      unfurl_media: z
-        .boolean()
-        .optional()
-        .describe("Pass false to disable unfurling of media (image/video) link previews."),
+      description:
+        "Schedule a message to be sent to a channel or thread later. post_at accepts either an " +
+        "ISO 8601 date/time (e.g. '2026-07-10T15:00:00Z') or Unix epoch seconds, and is converted " +
+        "to epoch seconds for Slack. Must be strictly in the future and within Slack's ~120-day " +
+        "scheduling window.",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID to schedule the message in"),
+        text: z.string().describe("Message text (supports Slack mrkdwn)"),
+        post_at: z
+          .union([z.string(), z.number()])
+          .describe(
+            "When to send the message: an ISO 8601 date/time string or Unix epoch seconds. " +
+              "Must be in the future and no more than ~120 days out."
+          ),
+        thread_ts: z.string().optional().describe("Thread timestamp to schedule a reply to"),
+        blocks: z.string().optional().describe(BLOCKS_DESCRIPTION),
+        unfurl_links: z
+          .boolean()
+          .optional()
+          .describe(
+            "Enable unfurling of primarily text-based link previews. Slack default: enabled."
+          ),
+        unfurl_media: z
+          .boolean()
+          .optional()
+          .describe("Pass false to disable unfurling of media (image/video) link previews."),
+      }),
     },
     withErrorHandling(
       ctx.slug,
@@ -70,20 +69,19 @@ export function registerScheduledTools(
     )
   );
 
-  server.tool(
+  server.registerTool(
     "slack_list_scheduled_messages",
-    "List pending scheduled messages, optionally filtered to a single channel",
     {
-      channel_id: z
-        .string()
-        .optional()
-        .describe("Only list messages scheduled in this channel"),
-      limit: z
-        .number()
-        .optional()
-        .default(100)
-        .describe("Max messages to return per page (max 999)"),
-      cursor: z.string().optional().describe("Pagination cursor for next page"),
+      description: "List pending scheduled messages, optionally filtered to a single channel",
+      inputSchema: z.object({
+        channel_id: z.string().optional().describe("Only list messages scheduled in this channel"),
+        limit: z
+          .number()
+          .optional()
+          .default(100)
+          .describe("Max messages to return per page (max 999)"),
+        cursor: z.string().optional().describe("Pagination cursor for next page"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ channel_id, limit, cursor }) => {
       if (channel_id) validateChannelId(channel_id);
@@ -102,16 +100,18 @@ export function registerScheduledTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_delete_scheduled_message",
-    "Cancel a pending scheduled message before it's sent",
     {
-      channel_id: z.string().describe("Channel ID the message was scheduled in"),
-      scheduled_message_id: z
-        .string()
-        .describe(
-          "Scheduled message ID, from slack_schedule_message or slack_list_scheduled_messages"
-        ),
+      description: "Cancel a pending scheduled message before it's sent",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID the message was scheduled in"),
+        scheduled_message_id: z
+          .string()
+          .describe(
+            "Scheduled message ID, from slack_schedule_message or slack_list_scheduled_messages"
+          ),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ channel_id, scheduled_message_id }) => {
       validateChannelId(channel_id);

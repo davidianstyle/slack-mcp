@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ServiceContext } from "../../types.js";
 import { textResult } from "../../utils/formatting.js";
@@ -7,10 +7,7 @@ import { validateChannelId, validateUserId, validateTs } from "../../utils/valid
 import { memoizeWithTtl } from "../../utils/ttlCache.js";
 import { pruneEmojiList, mergeUserInfo } from "../../utils/pruning.js";
 
-export function registerDiscoveryTools(
-  server: McpServer,
-  ctx: ServiceContext
-): void {
+export function registerDiscoveryTools(server: McpServer, ctx: ServiceContext): void {
   const api = () => ctx.client;
 
   // Custom emoji rarely change within the life of a single (one process per
@@ -21,23 +18,29 @@ export function registerDiscoveryTools(
     return pruneEmojiList(res.emoji);
   }, Infinity);
 
-  server.tool(
+  server.registerTool(
     "slack_emoji_list",
-    "List custom emoji available in this workspace — real names and alias targets — so you " +
-      "can pick an emoji that actually exists instead of guessing when reacting or messaging. " +
-      "The list is cached for the lifetime of this server process, so custom emoji added " +
-      "mid-session only appear after a restart.",
-    {},
+    {
+      description:
+        "List custom emoji available in this workspace — real names and alias targets — so you " +
+        "can pick an emoji that actually exists instead of guessing when reacting or messaging. " +
+        "The list is cached for the lifetime of this server process, so custom emoji added " +
+        "mid-session only appear after a restart.",
+      inputSchema: z.object({}),
+    },
     withErrorHandling(ctx.slug, async () => {
       return textResult(await getEmojiList());
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_user_info",
-    "Get a user's essential profile info: name, display name, title, timezone, and status",
     {
-      user_id: z.string().describe("User ID to look up"),
+      description:
+        "Get a user's essential profile info: name, display name, title, timezone, and status",
+      inputSchema: z.object({
+        user_id: z.string().describe("User ID to look up"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ user_id }) => {
       validateUserId(user_id);
@@ -59,12 +62,14 @@ export function registerDiscoveryTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_get_permalink",
-    "Get a permanent, shareable link (URL) to a specific message",
     {
-      channel_id: z.string().describe("Channel ID containing the message"),
-      ts: z.string().describe("Timestamp of the message"),
+      description: "Get a permanent, shareable link (URL) to a specific message",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID containing the message"),
+        ts: z.string().describe("Timestamp of the message"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ channel_id, ts }) => {
       validateChannelId(channel_id);
@@ -77,12 +82,15 @@ export function registerDiscoveryTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "slack_delete_message",
-    "Delete a message (must be one you sent, unless the token has admin delete permissions)",
     {
-      channel_id: z.string().describe("Channel ID containing the message"),
-      ts: z.string().describe("Timestamp of the message to delete"),
+      description:
+        "Delete a message (must be one you sent, unless the token has admin delete permissions)",
+      inputSchema: z.object({
+        channel_id: z.string().describe("Channel ID containing the message"),
+        ts: z.string().describe("Timestamp of the message to delete"),
+      }),
     },
     withErrorHandling(ctx.slug, async ({ channel_id, ts }) => {
       validateChannelId(channel_id);
@@ -97,10 +105,12 @@ export function registerDiscoveryTools(
   // payload (team, team_id, ...) rather than just the user ID.
   const getIdentity = memoizeWithTtl(() => api().auth.test(), Infinity);
 
-  server.tool(
+  server.registerTool(
     "slack_whoami",
-    "Get the authenticated identity: workspace (team) and user info",
-    {},
+    {
+      description: "Get the authenticated identity: workspace (team) and user info",
+      inputSchema: z.object({}),
+    },
     withErrorHandling(ctx.slug, async () => {
       const res = await getIdentity();
       return textResult({
