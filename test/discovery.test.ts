@@ -7,13 +7,13 @@ function webApiError(data: Record<string, unknown>): Error {
   return err;
 }
 
-// registerDiscoveryTools only calls server.tool(name, description, schema,
+// registerDiscoveryTools only calls server.registerTool(name, config,
 // handler) — capture those calls instead of spinning up a real McpServer /
 // transport, so the real handler runs against a stubbed client.
 function fakeServer() {
   const handlers = new Map<string, (params: unknown) => Promise<unknown>>();
   return {
-    tool: vi.fn((name: string, _desc: string, _schema: unknown, handler: never) => {
+    registerTool: vi.fn((name: string, _config: unknown, handler: never) => {
       handlers.set(name, handler as (params: unknown) => Promise<unknown>);
     }),
     handlers,

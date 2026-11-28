@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import type { FilesUploadV2Arguments } from "@slack/web-api";
 import { z } from "zod";
 import { ServiceContext } from "../../types.js";
@@ -20,30 +20,33 @@ interface FilesUploadV2Result {
 export function registerFilesTools(server: McpServer, ctx: ServiceContext): void {
   const api = () => ctx.client;
 
-  server.tool(
+  server.registerTool(
     "slack_upload_file",
-    "Upload a file, from a local path or inline text content, optionally sharing it to a channel " +
-      "(or as a thread reply). Provide exactly one of local_path or content. Omit channel_id to " +
-      "upload the file privately (not shared to any channel).",
     {
-      channel_id: z
-        .string()
-        .optional()
-        .describe("Channel ID to share the file in. Required if thread_ts is given."),
-      local_path: z
-        .string()
-        .optional()
-        .describe("Path to a local file to read and upload. Mutually exclusive with content."),
-      content: z
-        .string()
-        .optional()
-        .describe("Inline text content to upload as a file. Mutually exclusive with local_path."),
-      filename: z.string().describe("Name of the file"),
-      title: z.string().optional().describe("Display title for the file"),
-      thread_ts: z
-        .string()
-        .optional()
-        .describe("Thread timestamp to upload the file as a reply to (requires channel_id)"),
+      description:
+        "Upload a file, from a local path or inline text content, optionally sharing it to a channel " +
+        "(or as a thread reply). Provide exactly one of local_path or content. Omit channel_id to " +
+        "upload the file privately (not shared to any channel).",
+      inputSchema: z.object({
+        channel_id: z
+          .string()
+          .optional()
+          .describe("Channel ID to share the file in. Required if thread_ts is given."),
+        local_path: z
+          .string()
+          .optional()
+          .describe("Path to a local file to read and upload. Mutually exclusive with content."),
+        content: z
+          .string()
+          .optional()
+          .describe("Inline text content to upload as a file. Mutually exclusive with local_path."),
+        filename: z.string().describe("Name of the file"),
+        title: z.string().optional().describe("Display title for the file"),
+        thread_ts: z
+          .string()
+          .optional()
+          .describe("Thread timestamp to upload the file as a reply to (requires channel_id)"),
+      }),
     },
     withErrorHandling(
       ctx.slug,
