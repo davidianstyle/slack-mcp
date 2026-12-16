@@ -81,7 +81,7 @@ The Slack web app no longer stores `xoxc` in a predictable `localStorage` key, s
 4. In the request details, find **Payload** (or **Request** → **Form Data**). Look for the field named `token` — its value starts with `xoxc-`.
 5. That value is `SLACK_XOXC_<SLUG>`.
 
-Add both to `~/.config/openbrain/.env`:
+Add both to `~/.config/secrets/.env`:
 
 ```
 SLACK_XOXC_DOROMIND_SLACK_COM=xoxc-...

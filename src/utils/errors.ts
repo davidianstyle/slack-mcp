@@ -68,7 +68,7 @@ export function mapSlackError(err: unknown, slug: string): MappedSlackError {
     }
 
     if (AUTH_ERROR_CODES.has(code)) {
-      result.hint = `Set SLACK_TOKEN_${envSlug(slug)} in ~/.config/openbrain/.env with a valid xoxp token (see README).`;
+      result.hint = `Set SLACK_TOKEN_${envSlug(slug)} in ~/.config/secrets/.env with a valid xoxp token (see README).`;
     }
 
     return result;
