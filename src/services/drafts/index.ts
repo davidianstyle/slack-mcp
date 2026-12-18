@@ -10,7 +10,7 @@ import { pruneDraft } from "../../utils/pruning.js";
 import { validateChannelId } from "../../utils/validate.js";
 
 const NO_BROWSER_AUTH =
-  "Slack drafts require browser-session tokens. Set SLACK_XOXC_<SLUG> and SLACK_XOXD_<SLUG> in ~/.config/openbrain/.env. See ~/Code/slack-mcp/README.md for extraction steps.";
+  "Slack drafts require browser-session tokens. Set SLACK_XOXC_<SLUG> and SLACK_XOXD_<SLUG> in ~/.config/secrets/.env. See ~/Code/slack-mcp/README.md for extraction steps.";
 
 function requireBrowserApi(ctx: ServiceContext): BrowserApi {
   if (!ctx.browserApi) throw new Error(NO_BROWSER_AUTH);

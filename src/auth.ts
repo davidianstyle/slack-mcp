@@ -30,7 +30,7 @@ export function loadAuth(slug: string): SlackAuth {
 
   if (!xoxp) {
     throw new Error(
-      `Environment variable SLACK_TOKEN_${key} not set.\nSet it in ~/.config/openbrain/.env or export it before running.`
+      `Environment variable SLACK_TOKEN_${key} not set.\nSet it in ~/.config/secrets/.env or export it before running.`
     );
   }
 
